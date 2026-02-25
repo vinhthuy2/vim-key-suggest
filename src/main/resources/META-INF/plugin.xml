@@ -1,0 +1,34 @@
+<idea-plugin>
+    <id>com.github.vimkeysuggest</id>
+    <name>Vim Key Suggest</name>
+    <vendor>vimkeysuggest</vendor>
+    <description><![CDATA[
+        Shows possible next keys and their actions when typing Vim command sequences.
+        Designed as a companion to the IdeaVim plugin.
+    ]]></description>
+
+    <depends>com.intellij.modules.platform</depends>
+    <depends>IdeaVIM</depends>
+
+    <extensions defaultExtensionNs="com.intellij">
+        <applicationService
+                serviceImplementation="com.github.vimkeysuggest.service.VimKeySuggestService"/>
+
+        <statusBarWidgetFactory
+                id="VimKeySuggestWidget"
+                implementation="com.github.vimkeysuggest.ui.VimKeySuggestWidgetFactory"
+                order="before IdeaVim-Icon"/>
+
+        <toolWindow
+                id="Vim Keys"
+                anchor="right"
+                factoryClass="com.github.vimkeysuggest.ui.VimKeySuggestToolWindowFactory"
+                icon="AllIcons.Actions.Lightning"/>
+    </extensions>
+
+    <applicationListeners>
+        <listener
+                class="com.github.vimkeysuggest.listener.VimKeySuggestEditorListener"
+                topic="com.intellij.openapi.fileEditor.FileEditorManagerListener"/>
+    </applicationListeners>
+</idea-plugin>
