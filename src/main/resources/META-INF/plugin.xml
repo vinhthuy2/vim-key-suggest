@@ -14,6 +14,9 @@
         <applicationService
                 serviceImplementation="com.github.vimkeysuggest.service.VimKeySuggestService"/>
 
+        <applicationService
+                serviceImplementation="com.github.vimkeysuggest.service.CommandHistoryService"/>
+
         <statusBarWidgetFactory
                 id="VimKeySuggestWidget"
                 implementation="com.github.vimkeysuggest.ui.VimKeySuggestWidgetFactory"

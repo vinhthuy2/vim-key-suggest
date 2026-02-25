@@ -17,9 +17,9 @@ JetBrains IDE plugin that suggests next keys for Vim actions/movements, designed
 
 ## Phase 3: Keystroke Interception
 
-- [x] **8. Implement keystroke listener** — Use `TypedActionHandler` / editor key listeners to capture keystrokes when IdeaVim is active
-- [x] **9. Track partial command state** — Maintain a buffer of the current in-progress key sequence, reset on command completion or ESC
-- [x] **10. Detect current Vim mode** — Read IdeaVim mode via its API (or status bar text as fallback)
+- [x] **8. Implement keystroke listener** — Use IdeaVim's ModeChangeListener + KeyHandler command listener + KeyEventDispatcher
+- [x] **9. Track partial command state** — Own key buffer via KeyEventDispatcher, reset on command completion or ESC
+- [x] **10. Detect current Vim mode** — IdeaVim's ModeChangeListener API
 - [x] **11. Verify**: Log output shows correct mode + partial sequence as keys are typed in the sandbox IDE
 
 ## Phase 4: Status Bar Widget (compact suggestions)
@@ -37,11 +37,24 @@ JetBrains IDE plugin that suggests next keys for Vim actions/movements, designed
 - [x] **19. Auto-update on keystroke** — Panel refreshes in sync with keystroke listener
 - [x] **20. Verify**: Side panel updates live as Vim key sequences are typed
 
-## Phase 6: Polish & Packaging
+## Phase 6: Search Bar
 
-- [ ] **21. Add plugin icon and descriptions** — For marketplace listing
-- [ ] **22. Handle edge cases** — Count prefixes (`3dw`), register prefixes (`"a`), macro recording (`q`)
-- [ ] **23. Verify**: `./gradlew buildPlugin` produces installable .zip; manual test in a fresh IDE
+- [x] **21. Add search/filter field to the side panel** — Text input at the top of the Vim Keys tool window that filters suggestions by key or description as you type
+- [x] **22. Verify**: Typing in the search bar narrows the suggestion table in real time
+
+## Phase 7: Recent Commands List (hidden — canceled detection needs fix)
+
+- [x] **23. Track command history in VimKeySuggestService** — Records completed commands via KeyHandler command listener
+- [x] **24. Add "Recent" tab/section to the side panel** — Hidden for now; UI built but disabled
+- [x] **25. Persist history across IDE restarts** — PersistentStateComponent implemented
+- [ ] **26. Fix**: Canceled sequence detection — ESC mid-sequence still records as OK. Needs deeper IdeaVim integration to distinguish ESC from completed commands
+
+## Phase 8: Polish & Packaging
+
+- [x] **27. `./gradlew buildPlugin`** — Produces `vim-key-suggest-0.1.0.zip` (54K)
+- [x] **28. `./gradlew verifyPlugin`** — Configured with recommended IDE versions
+- [ ] **29. Add plugin icon and descriptions** — For marketplace listing
+- [ ] **30. Handle edge cases** — Count prefixes (`3dw`), register prefixes (`"a`), macro recording (`q`)
 
 ---
 
@@ -54,4 +67,6 @@ JetBrains IDE plugin that suggests next keys for Vim actions/movements, designed
 | 3 | Integration | Log inspection in sandbox IDE during keystroke capture |
 | 4 | Manual | Status bar updates in sandbox IDE |
 | 5 | Manual | Side panel updates in sandbox IDE |
-| 6 | E2E | Install .zip in clean IDE, full workflow test |
+| 6 | Manual | Search bar filters suggestions in side panel |
+| 7 | — | Hidden; canceled detection needs fix |
+| 8 | E2E | Install .zip in clean IDE, full workflow test |
