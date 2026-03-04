@@ -4,11 +4,18 @@ import com.github.vimkeysuggest.keymap.buildDefaultKeyTree
 import com.github.vimkeysuggest.model.VimKeyNode
 import com.github.vimkeysuggest.model.VimKeyTree
 import com.github.vimkeysuggest.model.VimMode
+import com.github.vimkeysuggest.ui.WhichKeyPopup
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.components.Service
+import com.intellij.openapi.diagnostic.Logger
+import com.intellij.openapi.editor.Editor
+import com.intellij.openapi.fileEditor.FileEditorManager
+import com.intellij.openapi.fileEditor.TextEditor
+import com.intellij.openapi.project.ProjectManager
 import java.awt.KeyEventDispatcher
 import java.awt.KeyboardFocusManager
 import java.awt.event.KeyEvent
+import javax.swing.SwingUtilities
 
 /**
  * Application-level service that tracks partial Vim key sequences and provides suggestions.
@@ -21,6 +28,8 @@ import java.awt.event.KeyEvent
 @Service(Service.Level.APP)
 class VimKeySuggestService {
 
+    private val log = Logger.getInstance(VimKeySuggestService::class.java)
+
     private val keyTree: VimKeyTree = buildDefaultKeyTree()
     private var currentMode: VimMode = VimMode.NORMAL
     private val listeners: MutableList<() -> Unit> = mutableListOf()
@@ -28,6 +37,9 @@ class VimKeySuggestService {
     // Our own key buffer — tracks keys typed in command modes
     private val keyBuffer: MutableList<String> = mutableListOf()
     private var keyProcessorInstalled = false
+
+    // Which-Key floating popup
+    private val whichKeyPopup = WhichKeyPopup()
 
     companion object {
         fun getInstance(): VimKeySuggestService {
@@ -45,6 +57,8 @@ class VimKeySuggestService {
 
     private fun notifyListeners() {
         listeners.forEach { it() }
+        // Update popup on every state change (keystroke, mode change, command completion)
+        syncPopup()
     }
 
     /**
@@ -61,6 +75,7 @@ class VimKeySuggestService {
                     val ch = e.keyChar
                     if (ch != KeyEvent.CHAR_UNDEFINED && !ch.isISOControl()) {
                         keyBuffer.add(ch.toString())
+                        log.info("WhichKey: key '${ch}' added, buffer=${keyBuffer}, mode=$currentMode")
                         notifyListeners()
                     }
                 }
@@ -70,7 +85,9 @@ class VimKeySuggestService {
     }
 
     fun onModeChanged(mode: VimMode) {
+        val old = currentMode
         currentMode = mode
+        log.info("WhichKey: mode $old → $mode, buffer=$keyBuffer")
         notifyListeners()
     }
 
@@ -81,6 +98,7 @@ class VimKeySuggestService {
     fun onCommandExecuted() {
         if (keyBuffer.isNotEmpty()) {
             val keys = keyBuffer.joinToString("")
+            log.info("WhichKey: command executed '$keys'")
             CommandHistoryService.getInstance().recordCommand(keys, currentMode, completed = true)
             keyBuffer.clear()
         }
@@ -93,6 +111,7 @@ class VimKeySuggestService {
     fun onSequenceCanceled() {
         if (keyBuffer.isNotEmpty()) {
             val keys = keyBuffer.joinToString("")
+            log.info("WhichKey: sequence canceled '$keys'")
             CommandHistoryService.getInstance().recordCommand(keys, currentMode, completed = false)
             keyBuffer.clear()
         }
@@ -131,5 +150,51 @@ class VimKeySuggestService {
                 suggestions
             }
         }
+    }
+
+    // ─── Popup Management ───────────────────────────────────────────────────
+
+    /**
+     * Synchronizes the popup state with the current buffer/mode/suggestions.
+     * Called on every state change via notifyListeners.
+     * Uses invokeLater to ensure we run after the current event dispatch completes,
+     * so that both key capture AND mode change have been processed.
+     */
+    private fun syncPopup() {
+        SwingUtilities.invokeLater {
+            if (keyBuffer.isEmpty()) {
+                if (whichKeyPopup.isVisible()) {
+                    log.info("WhichKey: hiding popup (buffer empty)")
+                    whichKeyPopup.hide()
+                }
+                return@invokeLater
+            }
+
+            val editor = getActiveEditor()
+            if (editor == null) {
+                log.info("WhichKey: no active editor found")
+                return@invokeLater
+            }
+
+            val suggestions = getCurrentSuggestions()
+            if (suggestions.isEmpty()) {
+                log.info("WhichKey: no suggestions for buffer=$keyBuffer, mode=$currentMode")
+                whichKeyPopup.hide()
+                return@invokeLater
+            }
+
+            log.info("WhichKey: showing popup with ${suggestions.size} suggestions, buffer=$keyBuffer, mode=$currentMode")
+            whichKeyPopup.showOrUpdate(editor, currentMode, getTypedKeysDisplay(), suggestions)
+        }
+    }
+
+    private fun getActiveEditor(): Editor? {
+        for (project in ProjectManager.getInstance().openProjects) {
+            val fileEditor = FileEditorManager.getInstance(project).selectedEditor
+            if (fileEditor is TextEditor) {
+                return fileEditor.editor
+            }
+        }
+        return null
     }
 }

@@ -41,19 +41,11 @@ class VimKeySuggestWidget : StatusBarWidget, StatusBarWidget.TextPresentation {
         val service = VimKeySuggestService.getInstance()
         val mode = service.getCurrentMode()
         val typed = service.getTypedKeysDisplay()
-        val suggestions = service.getCurrentSuggestions()
 
-        val prefix = if (typed.isNotEmpty()) "[$typed] " else ""
-
-        // Show top 5 suggestions in compact form
-        val suggestText = suggestions
-            .take(5)
-            .joinToString("  ") { "${it.key}:${it.description}" }
-
-        return if (suggestText.isEmpty()) {
-            "${mode.displayName}"
+        return if (typed.isNotEmpty()) {
+            "${mode.displayName} \u25B8 $typed"
         } else {
-            "${mode.displayName} ${prefix}${suggestText}"
+            mode.displayName
         }
     }
 
