@@ -78,6 +78,15 @@ class VimKeySuggestPanel : JPanel(BorderLayout()) {
         }
     }
 
+    // ─── Suggestions collapsible section ─────────────────────────────────
+    private var suggestionsExpanded = true
+    private val suggestionsToggle = JBLabel("\u25BE Suggestions").apply {
+        font = Font(Font.SANS_SERIF, Font.BOLD, JBUI.scale(12))
+        border = JBUI.Borders.empty(6, 8)
+        cursor = Cursor.getPredefinedCursor(Cursor.HAND_CURSOR)
+    }
+    private val suggestionsContent = JBScrollPane(table)
+
     // ─── Registers section ────────────────────────────────────────────────
     private var registersExpanded = false
     private val registersToggle = JBLabel("\u25B8 Registers").apply {
@@ -130,11 +139,60 @@ class VimKeySuggestPanel : JPanel(BorderLayout()) {
             add(searchField, BorderLayout.SOUTH)
         }
 
+        // Suggestions collapsible section
+        val suggestionsPanel = JPanel(BorderLayout()).apply {
+            add(suggestionsToggle, BorderLayout.NORTH)
+            add(suggestionsContent, BorderLayout.CENTER)
+        }
+
         // Registers collapsible section
         val registersPanel = JPanel(BorderLayout()).apply {
             add(registersToggle, BorderLayout.NORTH)
             add(registersContent, BorderLayout.CENTER)
         }
+
+        // Main layout: split pane gives suggestions 50% height when expanded
+        val splitPane = JSplitPane(JSplitPane.VERTICAL_SPLIT, suggestionsPanel, registersPanel).apply {
+            resizeWeight = 0.5
+            isContinuousLayout = true
+            border = null
+            dividerSize = JBUI.scale(4)
+        }
+
+        add(topPanel, BorderLayout.NORTH)
+        add(splitPane, BorderLayout.CENTER)
+
+        // When suggestions collapse, give all space to registers and vice versa
+        fun updateSplitWeights() {
+            when {
+                suggestionsExpanded && registersExpanded -> {
+                    splitPane.resizeWeight = 0.5
+                    splitPane.setDividerLocation(0.5)
+                }
+                suggestionsExpanded && !registersExpanded -> {
+                    splitPane.resizeWeight = 1.0
+                    splitPane.dividerLocation = splitPane.height - splitPane.dividerSize - registersToggle.preferredSize.height
+                }
+                !suggestionsExpanded && registersExpanded -> {
+                    splitPane.resizeWeight = 0.0
+                    splitPane.dividerLocation = suggestionsToggle.preferredSize.height
+                }
+                else -> {
+                    splitPane.resizeWeight = 0.5
+                    splitPane.dividerLocation = suggestionsToggle.preferredSize.height
+                }
+            }
+        }
+
+        suggestionsToggle.addMouseListener(object : java.awt.event.MouseAdapter() {
+            override fun mouseClicked(e: java.awt.event.MouseEvent?) {
+                suggestionsExpanded = !suggestionsExpanded
+                suggestionsToggle.text = if (suggestionsExpanded) "\u25BE Suggestions" else "\u25B8 Suggestions"
+                suggestionsContent.isVisible = suggestionsExpanded
+                revalidate()
+                SwingUtilities.invokeLater { updateSplitWeights() }
+            }
+        })
         registersToggle.addMouseListener(object : java.awt.event.MouseAdapter() {
             override fun mouseClicked(e: java.awt.event.MouseEvent?) {
                 registersExpanded = !registersExpanded
@@ -142,17 +200,9 @@ class VimKeySuggestPanel : JPanel(BorderLayout()) {
                 registersContent.isVisible = registersExpanded
                 if (registersExpanded) updateRegisters()
                 revalidate()
+                SwingUtilities.invokeLater { updateSplitWeights() }
             }
         })
-
-        // Main layout: suggestions table on top, registers section at bottom
-        val centerPanel = JPanel(BorderLayout()).apply {
-            add(JBScrollPane(table), BorderLayout.CENTER)
-            add(registersPanel, BorderLayout.SOUTH)
-        }
-
-        add(topPanel, BorderLayout.NORTH)
-        add(centerPanel, BorderLayout.CENTER)
 
         searchField.addDocumentListener(object : DocumentListener {
             override fun insertUpdate(e: DocumentEvent?) = onSearchChanged()

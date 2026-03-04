@@ -12,7 +12,7 @@ import com.intellij.openapi.editor.Editor
 import com.intellij.openapi.fileEditor.FileEditorManager
 import com.intellij.openapi.fileEditor.TextEditor
 import com.intellij.openapi.project.ProjectManager
-import java.awt.KeyEventDispatcher
+import java.awt.KeyEventPostProcessor
 import java.awt.KeyboardFocusManager
 import java.awt.event.KeyEvent
 import javax.swing.SwingUtilities
@@ -61,16 +61,27 @@ class VimKeySuggestService {
         syncPopup()
     }
 
+    private fun isAppActive(): Boolean {
+        return try {
+            ApplicationManager.getApplication().isActive
+        } catch (_: Exception) {
+            false
+        }
+    }
+
     /**
-     * Install a global KeyEventDispatcher to capture keystrokes BEFORE IdeaVim processes them.
-     * This ensures our buffer has the keys before command/mode-change listeners fire.
+     * Install a global KeyEventPostProcessor to capture keystrokes AFTER normal dispatch.
+     * Uses post-processor instead of dispatcher to avoid interfering with AWT focus
+     * management (dispatchers sit in the critical path and can cause freezes on
+     * macOS window activation).
      */
     fun installKeyProcessor() {
         if (keyProcessorInstalled) return
         keyProcessorInstalled = true
 
-        KeyboardFocusManager.getCurrentKeyboardFocusManager().addKeyEventDispatcher(
-            KeyEventDispatcher { e ->
+        KeyboardFocusManager.getCurrentKeyboardFocusManager().addKeyEventPostProcessor(
+            KeyEventPostProcessor { e ->
+                if (!isAppActive()) return@KeyEventPostProcessor false
                 if (e.id == KeyEvent.KEY_TYPED && currentMode != VimMode.INSERT && currentMode != VimMode.REPLACE) {
                     val ch = e.keyChar
                     if (ch != KeyEvent.CHAR_UNDEFINED && !ch.isISOControl()) {
@@ -79,7 +90,7 @@ class VimKeySuggestService {
                         notifyListeners()
                     }
                 }
-                false // don't consume — let IdeaVim still handle it
+                false
             }
         )
     }
@@ -87,6 +98,7 @@ class VimKeySuggestService {
     fun onModeChanged(mode: VimMode) {
         val old = currentMode
         currentMode = mode
+        if (!isAppActive()) return
         log.info("WhichKey: mode $old → $mode, buffer=$keyBuffer")
         notifyListeners()
         RegisterService.getInstance().notifyChanged()
@@ -164,6 +176,15 @@ class VimKeySuggestService {
      */
     private fun syncPopup() {
         SwingUtilities.invokeLater {
+            // Don't touch popups when the app is not focused — creating a popup
+            // while the window is deactivated causes an infinite cancel/recreate cycle
+            // (setCancelOnWindowDeactivation immediately cancels, which triggers events,
+            // which calls syncPopup again).
+            if (!isAppActive()) {
+                whichKeyPopup.hide()
+                return@invokeLater
+            }
+
             if (keyBuffer.isEmpty()) {
                 if (whichKeyPopup.isVisible()) {
                     log.info("WhichKey: hiding popup (buffer empty)")
