@@ -89,6 +89,7 @@ class VimKeySuggestService {
         currentMode = mode
         log.info("WhichKey: mode $old → $mode, buffer=$keyBuffer")
         notifyListeners()
+        RegisterService.getInstance().notifyChanged()
     }
 
     /**
@@ -103,6 +104,7 @@ class VimKeySuggestService {
             keyBuffer.clear()
         }
         notifyListeners()
+        RegisterService.getInstance().notifyChanged()
     }
 
     /**

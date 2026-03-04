@@ -5,6 +5,8 @@ import com.github.vimkeysuggest.model.KeyCategory
 import com.github.vimkeysuggest.model.VimKeyNode
 import com.github.vimkeysuggest.model.VimMode
 import com.github.vimkeysuggest.service.CommandHistoryService
+import com.github.vimkeysuggest.service.RegisterInfo
+import com.github.vimkeysuggest.service.RegisterService
 import com.github.vimkeysuggest.service.VimKeySuggestService
 import com.intellij.openapi.project.DumbAware
 import com.intellij.openapi.project.Project
@@ -76,7 +78,45 @@ class VimKeySuggestPanel : JPanel(BorderLayout()) {
         }
     }
 
+    // ─── Registers section ────────────────────────────────────────────────
+    private var registersExpanded = false
+    private val registersToggle = JBLabel("\u25B8 Registers").apply {
+        font = Font(Font.SANS_SERIF, Font.BOLD, JBUI.scale(12))
+        border = JBUI.Borders.empty(6, 8)
+        cursor = Cursor.getPredefinedCursor(Cursor.HAND_CURSOR)
+    }
+    private val registersTableModel = RegistersTableModel()
+    private val registersTable = JTable(registersTableModel).apply {
+        setShowGrid(false)
+        intercellSpacing = JBUI.size(0, 2)
+        rowHeight = JBUI.scale(28)
+        tableHeader.reorderingAllowed = false
+
+        columnModel.getColumn(0).apply {
+            preferredWidth = JBUI.scale(60)
+            maxWidth = JBUI.scale(70)
+            cellRenderer = KeyBadgeCellRenderer()
+        }
+        columnModel.getColumn(1).apply {
+            preferredWidth = JBUI.scale(70)
+            maxWidth = JBUI.scale(90)
+            cellRenderer = RegisterTypePillRenderer()
+        }
+        columnModel.getColumn(2).apply {
+            preferredWidth = JBUI.scale(200)
+            cellRenderer = DescriptionCellRenderer()
+        }
+    }
+    private val registersContent = JPanel(BorderLayout()).apply {
+        val scrollPane = JBScrollPane(registersTable).apply {
+            preferredSize = Dimension(0, JBUI.scale(150))
+        }
+        add(scrollPane, BorderLayout.CENTER)
+        isVisible = false
+    }
+
     private val serviceListener: () -> Unit = { updatePanel() }
+    private val registerListener: () -> Unit = { updateRegisters() }
 
     init {
         val headerPanel = JPanel(BorderLayout()).apply {
@@ -90,8 +130,29 @@ class VimKeySuggestPanel : JPanel(BorderLayout()) {
             add(searchField, BorderLayout.SOUTH)
         }
 
+        // Registers collapsible section
+        val registersPanel = JPanel(BorderLayout()).apply {
+            add(registersToggle, BorderLayout.NORTH)
+            add(registersContent, BorderLayout.CENTER)
+        }
+        registersToggle.addMouseListener(object : java.awt.event.MouseAdapter() {
+            override fun mouseClicked(e: java.awt.event.MouseEvent?) {
+                registersExpanded = !registersExpanded
+                registersToggle.text = if (registersExpanded) "\u25BE Registers" else "\u25B8 Registers"
+                registersContent.isVisible = registersExpanded
+                if (registersExpanded) updateRegisters()
+                revalidate()
+            }
+        })
+
+        // Main layout: suggestions table on top, registers section at bottom
+        val centerPanel = JPanel(BorderLayout()).apply {
+            add(JBScrollPane(table), BorderLayout.CENTER)
+            add(registersPanel, BorderLayout.SOUTH)
+        }
+
         add(topPanel, BorderLayout.NORTH)
-        add(JBScrollPane(table), BorderLayout.CENTER)
+        add(centerPanel, BorderLayout.CENTER)
 
         searchField.addDocumentListener(object : DocumentListener {
             override fun insertUpdate(e: DocumentEvent?) = onSearchChanged()
@@ -100,7 +161,17 @@ class VimKeySuggestPanel : JPanel(BorderLayout()) {
         })
 
         VimKeySuggestService.getInstance().addListener(serviceListener)
+        RegisterService.getInstance().addListener(registerListener)
         updatePanel()
+    }
+
+    private fun updateRegisters() {
+        SwingUtilities.invokeLater {
+            if (registersExpanded) {
+                val registers = RegisterService.getInstance().getRegisters()
+                registersTableModel.updateRegisters(registers)
+            }
+        }
     }
 
     private fun onSearchChanged() {
@@ -407,6 +478,90 @@ class SuggestionsTableModel : AbstractTableModel() {
             2 -> node.description
             else -> ""
         }
+    }
+}
+
+/** Table model for the registers viewer. Columns: register name badge, type pill, content preview. */
+class RegistersTableModel : AbstractTableModel() {
+
+    private var registers: List<RegisterInfo> = emptyList()
+    private val columns = arrayOf("Reg", "Type", "Content")
+
+    fun updateRegisters(newRegisters: List<RegisterInfo>) {
+        registers = newRegisters
+        fireTableDataChanged()
+    }
+
+    override fun getRowCount(): Int = registers.size
+    override fun getColumnCount(): Int = columns.size
+    override fun getColumnName(column: Int): String = columns[column]
+
+    override fun getValueAt(rowIndex: Int, columnIndex: Int): Any {
+        val reg = registers[rowIndex]
+        return when (columnIndex) {
+            0 -> "\"${reg.name}"
+            1 -> reg.type
+            2 -> reg.content
+            else -> ""
+        }
+    }
+}
+
+// ─── Register Type Pill Renderer ─────────────────────────────────────────────
+// Color-coded pill for register selection type: macro (pink), charwise (blue),
+// linewise (green), blockwise (orange).
+
+private val MACRO_COLOR = JBColor(Color(0xE9, 0x1E, 0x63), Color(0xE0, 0x60, 0x80))
+private val CHARWISE_COLOR = JBColor(Color(0x42, 0x85, 0xF4), Color(0x5C, 0x9C, 0xE6))
+private val LINEWISE_COLOR = JBColor(Color(0x4C, 0xAF, 0x50), Color(0x6A, 0xAF, 0x6E))
+private val BLOCKWISE_COLOR = JBColor(Color(0xFF, 0x98, 0x00), Color(0xCC, 0x8F, 0x40))
+
+private class RegisterTypePillRenderer : JPanel(), TableCellRenderer {
+
+    private var typeText: String = ""
+    private var pillColor: Color = Color.GRAY
+    private val pillFont = Font(Font.SANS_SERIF, Font.BOLD, JBUI.scale(10))
+
+    init {
+        isOpaque = false
+    }
+
+    override fun getTableCellRendererComponent(
+        table: JTable, value: Any?, isSelected: Boolean, hasFocus: Boolean, row: Int, column: Int
+    ): Component {
+        typeText = value?.toString() ?: ""
+        pillColor = when (typeText) {
+            "macro" -> MACRO_COLOR
+            "linewise" -> LINEWISE_COLOR
+            "blockwise" -> BLOCKWISE_COLOR
+            else -> CHARWISE_COLOR
+        }
+        return this
+    }
+
+    override fun paintComponent(g: Graphics) {
+        super.paintComponent(g)
+        if (typeText.isEmpty()) return
+
+        val g2 = g.create() as Graphics2D
+        g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
+        g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_LCD_HRGB)
+
+        g2.font = pillFont
+        val fm = g2.fontMetrics
+        val textW = fm.stringWidth(typeText)
+        val pillW = textW + JBUI.scale(12)
+        val pillH = JBUI.scale(18)
+        val x = JBUI.scale(4)
+        val y = (height - pillH) / 2
+        val r = JBUI.scale(9)
+
+        g2.color = Color(pillColor.red, pillColor.green, pillColor.blue, 30)
+        g2.fillRoundRect(x, y, pillW, pillH, r, r)
+        g2.color = pillColor
+        g2.drawString(typeText, x + JBUI.scale(6), y + fm.ascent + (pillH - fm.height) / 2)
+
+        g2.dispose()
     }
 }
 
