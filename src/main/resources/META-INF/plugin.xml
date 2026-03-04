@@ -1,11 +1,39 @@
 <idea-plugin>
     <id>com.github.vimkeysuggest</id>
     <name>Vim Key Suggest</name>
-    <vendor>vimkeysuggest</vendor>
+    <vendor url="https://github.com/thtr/vim-key-suggest" email="">vimkeysuggest</vendor>
     <description><![CDATA[
-        Shows possible next keys and their actions when typing Vim command sequences.
-        Designed as a companion to the IdeaVim plugin.
+        <h2>Vim Key Suggest</h2>
+        <p>A companion plugin for <a href="https://plugins.jetbrains.com/plugin/164-ideavim">IdeaVim</a> that shows
+        possible next keys and their actions as you type Vim command sequences.</p>
+
+        <h3>Features</h3>
+        <ul>
+            <li><b>Key suggestions popup</b> &mdash; when you start a Vim key sequence (e.g., press <code>d</code>),
+                see all possible continuations (<code>w</code> delete word, <code>d</code> delete line, <code>$</code> delete to end of line, etc.)</li>
+            <li><b>Mode-aware</b> &mdash; suggestions adapt to your current Vim mode (Normal, Visual, Operator-pending)</li>
+            <li><b>Status bar widget</b> &mdash; compact, always-visible hint in the bottom bar</li>
+            <li><b>Tool window panel</b> &mdash; detailed view with full list of continuations, grouped by category</li>
+            <li><b>Which-Key style popup</b> &mdash; floating popup inspired by vim-which-key</li>
+            <li><b>Register &amp; macro viewer</b> &mdash; collapsible panel showing current register contents</li>
+            <li><b>Command history</b> &mdash; searchable history of recently executed Vim commands</li>
+        </ul>
+
+        <p><em>Requires the IdeaVim plugin to be installed and enabled.</em></p>
     ]]></description>
+
+    <change-notes><![CDATA[
+        <h3>0.1.0</h3>
+        <ul>
+            <li>Initial release</li>
+            <li>Key suggestion popup for Normal, Visual, and Operator-pending modes</li>
+            <li>Status bar widget with compact suggestions</li>
+            <li>Tool window with full suggestion table and mode indicator</li>
+            <li>Which-Key style floating popup</li>
+            <li>Register and macro viewer</li>
+            <li>Command history with search</li>
+        </ul>
+    ]]></change-notes>
 
     <depends>com.intellij.modules.platform</depends>
     <depends>IdeaVIM</depends>

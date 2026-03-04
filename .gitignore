@@ -5,3 +5,7 @@ build/
 .claude/
 *.iml
 out/
+
+# Signing keys
+*.pem
+*.crt
